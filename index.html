@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard IoT ESP32 - MQTT</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+        --font-size-multiplier: 1;
+
+        /* 🎀 Paleta clara rosita */
+        --bg-primary: #ffeef6;        /* Rosa pastel ultraclaro */
+        --bg-secondary: #ffffff;      /* Blanco */
+        --text-primary: #5a4a55;      /* Gris rosado */
+        --text-secondary: #a0788c;    /* Rosa grisáceo */
+        --accent: #ff7ebd;            /* Rosa fuerte bonito */
+        --accent-hover: #ff5aa7;      /* Rosa más intenso */
+        --success: #ff9dcc;           /* Rosa pastel para éxito */
+        --danger: #ff6f91;            /* Rosa rojizo */
+        --border: #f5cfe0;            /* Rosa muy clarito */
+        --shadow: rgba(255, 182, 213, 0.4);
+        --shadow-lg: rgba(255, 182, 213, 0.55);
+    }
+
+    /* 🌙 Tema oscuro rosado */
+    [data-theme="dark"] {
+        --bg-primary: #2b1e25;       /* Vino rosado oscuro */
+        --bg-secondary: #3a2731;     /* Rosado oscuro */
+        --text-primary: #ffe6f2;     /* Rosita claro */
+        --text-secondary: #e2a8c7;   /* Rosa tenue */
+        --accent: #ff7ebd;           /* Rosa brillante */
+        --accent-hover: #ff5aa7;     /* Rosa más fuerte */
+        --success: #ff9dcc;
+        --danger: #ff6f91;
+        --border: #a84c74;
+        --shadow: rgba(255, 128, 170, 0.45);
+        --shadow-lg: rgba(255, 128, 170, 0.6);
+    }
+        body {
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.6;
+            transition: all 0.3s ease;
+        }
+
+        .captcha-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, var(--accent) 0%, #7c3aed 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+            padding: 20px;
+        }
+
+        .captcha-container {
+            background: var(--bg-secondary);
+            padding: clamp(20px, 5vw, 40px);
+            border-radius: 20px;
+            box-shadow: 0 20px 60px var(--shadow-lg);
+            max-width: 450px;
+            width: 100%;
+            text-align: center;
+            animation: slideIn 0.5s ease;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(-30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .captcha-title {
+            font-size: calc(24px * var(--font-size-multiplier));
+            font-weight: 700;
+            margin-bottom: 10px;
+            color: var(--text-primary);
+        }
+
+        .captcha-subtitle {
+            font-size: calc(14px * var(--font-size-multiplier));
+            color: var(--text-secondary);
+            margin-bottom: 30px;
+        }
+
+        .captcha-box {
+            background: var(--bg-primary);
+            padding: 30px;
+            border-radius: 15px;
+            margin-bottom: 20px;
+            border: 2px dashed var(--border);
+        }
+
+        .captcha-question {
+            font-size: calc(18px * var(--font-size-multiplier));
+            font-weight: 600;
+            margin-bottom: 20px;
+            color: var(--accent);
+        }
+
+        .captcha-input {
+            width: 100%;
+            padding: 15px;
+            font-size: calc(16px * var(--font-size-multiplier));
+            border: 2px solid var(--border);
+            border-radius: 10px;
+            background: var(--bg-secondary);
+            color: var(--text-primary);
+            text-align: center;
+            transition: all 0.3s ease;
+        }
+
+        .captcha-input:focus {
+            outline: none;
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+        }
+
+        .captcha-btn {
+            width: 100%;
+            padding: 15px;
+            font-size: calc(16px * var(--font-size-multiplier));
+            font-weight: 600;
+            background: var(--accent);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .captcha-btn:hover {
+            background: var(--accent-hover);
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px var(--shadow);
+        }
+
+        .captcha-error {
+            color: var(--danger);
+            font-size: calc(14px * var(--font-size-multiplier));
+            margin-top: 10px;
+            display: none;
+        }
+
+        header {
+            background: linear-gradient(135deg, var(--accent) 0%, #7c3aed 100%);
+            padding: clamp(20px, 4vw, 30px);
+            color: white;
+            box-shadow: 0 4px 20px var(--shadow);
+        }
+
+        .header-content {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        .header-title {
+            font-size: calc(24px * var(--font-size-multiplier));
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .header-controls {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: clamp(15px, 3vw, 30px);
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: clamp(15px, 2vw, 25px);
+        }
+
+        .card {
+            background: var(--bg-secondary);
+            border-radius: 16px;
+            padding: clamp(20px, 3vw, 30px);
+            box-shadow: 0 4px 15px var(--shadow);
+            transition: all 0.3s ease;
+            border: 1px solid var(--border);
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 25px var(--shadow-lg);
+        }
+
+        .card-title {
+            font-size: calc(20px * var(--font-size-multiplier));
+            font-weight: 700;
+            margin-bottom: 20px;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 16px;
+            border-radius: 50px;
+            font-weight: 600;
+            font-size: calc(14px * var(--font-size-multiplier));
+        }
+
+        .status-online {
+            background: rgba(16, 185, 129, 0.1);
+            color: var(--success);
+        }
+
+        .status-offline {
+            background: rgba(239, 68, 68, 0.1);
+            color: var(--danger);
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+
+        .status-online .status-dot {
+            background: var(--success);
+        }
+
+        .status-offline .status-dot {
+            background: var(--danger);
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 0;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .info-row:last-child {
+            border-bottom: none;
+        }
+
+        .info-label {
+            font-weight: 600;
+            color: var(--text-secondary);
+            font-size: calc(14px * var(--font-size-multiplier));
+        }
+
+        .info-value {
+            font-weight: 700;
+            color: var(--text-primary);
+            font-size: calc(16px * var(--font-size-multiplier));
+        }
+
+        .btn {
+            padding: clamp(10px, 2vw, 12px) clamp(16px, 3vw, 20px);
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: calc(14px * var(--font-size-multiplier));
+            font-weight: 600;
+            transition: all 0.3s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-secondary {
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            border: 2px solid var(--border);
+        }
+
+        .btn-secondary:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .size-btn {
+            width: clamp(40px, 8vw, 50px);
+            height: clamp(40px, 8vw, 50px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--bg-primary);
+            border: 2px solid var(--border);
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: 600;
+        }
+
+        .size-btn.active {
+            background: var(--accent);
+            color: white;
+            border-color: var(--accent);
+        }
+
+        .size-btn:hover {
+            border-color: var(--accent);
+            transform: scale(1.05);
+        }
+
+        .history-list {
+            list-style: none;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        .history-list::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .history-list::-webkit-scrollbar-track {
+            background: var(--bg-primary);
+            border-radius: 10px;
+        }
+
+        .history-list::-webkit-scrollbar-thumb {
+            background: var(--border);
+            border-radius: 10px;
+        }
+
+        .history-item {
+            padding: 15px;
+            margin-bottom: 12px;
+            background: var(--bg-primary);
+            border-radius: 10px;
+            border-left: 4px solid var(--accent);
+            font-size: calc(13px * var(--font-size-multiplier));
+            transition: all 0.3s ease;
+        }
+
+        .history-item:hover {
+            background: var(--border);
+            transform: translateX(5px);
+        }
+
+        .history-time {
+            font-size: calc(11px * var(--font-size-multiplier));
+            color: var(--text-secondary);
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            margin-bottom: 5px;
+        }
+
+        .history-message {
+            font-size: calc(14px * var(--font-size-multiplier));
+            color: var(--text-primary);
+            font-weight: 500;
+        }
+
+        .history-date {
+            background: var(--accent);
+            color: white;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: calc(10px * var(--font-size-multiplier));
+            font-weight: 700;
+        }
+
+        @media (max-width: 768px) {
+            .header-content {
+                justify-content: center;
+                text-align: center;
+            }
+            .grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<!-- CAPTCHA -->
+<div class="captcha-overlay" id="captchaOverlay">
+    <div class="captcha-container">
+        <h1 class="captcha-title">🔒 Verificación de Seguridad</h1>
+        <p class="captcha-subtitle">Resuelve el captcha para acceder</p>
+        
+        <div class="captcha-box">
+            <div class="captcha-question" id="captchaQuestion"></div>
+            <input type="text" class="captcha-input" id="captchaInput" placeholder="Tu respuesta">
+        </div>
+        
+        <button class="captcha-btn" onclick="verifyCaptcha()">Verificar</button>
+        <p class="captcha-error" id="captchaError">❌ Respuesta incorrecta</p>
+    </div>
+</div>
+
+<!-- DASHBOARD -->
+<div id="mainContent" style="display: none;">
+    <header>
+        <div class="header-content">
+            <div class="header-title">⚡ Panel IoT ESP32 - MQTT</div>
+            <div class="header-controls">
+                <button class="btn btn-secondary" onclick="toggleTheme()">
+                    <span id="themeIcon">🌙</span> Tema
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <div class="container">
+        <div class="grid">
+            <!-- ESTADO CONEXIÓN MQTT -->
+            <div class="card">
+                <h2 class="card-title">📡 Conexión MQTT</h2>
+                <div class="status-badge status-offline" id="mqttStatus">
+                    <span class="status-dot"></span>
+                    <span>Desconectado</span>
+                </div>
+                <div style="margin-top: 15px; font-size: calc(12px * var(--font-size-multiplier)); color: var(--text-secondary);">
+                    <div><strong>Broker:</strong> l46d1e5e.ala.us-east-1.emqxsl.com:8084</div>
+                    <div><strong>Tópico:</strong> /class/idgs12/evaluacion2/2023171019</div>
+                    <div style="margin-top: 10px; padding: 10px; background: var(--bg-primary); border-radius: 8px;">
+                        <strong>Estado:</strong> <span id="connectionDetails">Esperando conexión...</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ESTADO IoT -->
+            <div class="card">
+                <h2 class="card-title">💡 Estado del Sensor</h2>
+                <div class="info-row">
+                    <span class="info-label">💡 Nivel de Luz</span>
+                    <span class="info-value" id="lightValue">---</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">🔆 Estado LED</span>
+                    <span class="info-value" id="ledValue">---</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">🕐 Última Actualización</span>
+                    <span class="info-value" id="lastUpdate">---</span>
+                </div>
+            </div>
+
+            <!-- PERSONALIZACIÓN -->
+            <div class="card">
+                <h2 class="card-title">🎨 Personalización</h2>
+                <p class="info-label" style="margin-bottom: 10px;">Tamaño de Texto</p>
+                <div class="btn-group">
+                    <button class="size-btn" onclick="changeFontSize(0.85, this)">A-</button>
+                    <button class="size-btn active" onclick="changeFontSize(1, this)">A</button>
+                    <button class="size-btn" onclick="changeFontSize(1.15, this)">A+</button>
+                    <button class="size-btn" onclick="changeFontSize(1.3, this)">A++</button>
+                </div>
+            </div>
+
+            <!-- HISTORIAL -->
+            <div class="card" style="grid-column: 1 / -1;">
+                <h2 class="card-title">📋 Historial de Eventos</h2>
+                <ul class="history-list" id="historyList"></ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MQTT.js desde CDN -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/4.3.7/mqtt.min.js"></script>
+
+<script>
+// ==================== CONFIGURACIÓN CORREGIDA ====================
+const mqttConfig = {
+    broker: 'wss://l46d1e5e.ala.us-east-1.emqxsl.com:8084/mqtt',
+    topic: '/class/idgs12/evaluacion2/2023171019',
+    username: 'big-data-001',
+    password: '1Q2W3E4R5T6Y'
+};
+
+let mqttClient = null;
+let previousLedState = null;
+let previousLightState = null;
+let messageCount = 0;
+
+// ==================== CAPTCHA ====================
+let captchaAnswer;
+
+function generateCaptcha() {
+    const num1 = Math.floor(Math.random() * 10) + 1;
+    const num2 = Math.floor(Math.random() * 10) + 1;
+    captchaAnswer = num1 + num2;
+    document.getElementById('captchaQuestion').textContent = `¿Cuánto es ${num1} + ${num2}?`;
+}
+
+function verifyCaptcha() {
+    const userAnswer = parseInt(document.getElementById('captchaInput').value);
+    const errorMsg = document.getElementById('captchaError');
+    
+    if (userAnswer === captchaAnswer) {
+        document.getElementById('captchaOverlay').style.display = 'none';
+        document.getElementById('mainContent').style.display = 'block';
+        addHistory('✅ Acceso exitoso al panel');
+        connectMQTT();
+    } else {
+        errorMsg.style.display = 'block';
+        document.getElementById('captchaInput').value = '';
+        generateCaptcha();
+        setTimeout(() => errorMsg.style.display = 'none', 3000);
+    }
+}
+
+document.getElementById('captchaInput').addEventListener('keypress', (e) => {
+    if (e.key === 'Enter') verifyCaptcha();
+});
+
+// ==================== MQTT ====================
+function connectMQTT() {
+    try {
+        addHistory('🔄 Conectando a MQTT...');
+        console.log('🔌 Iniciando conexión MQTT...');
+        console.log('📋 Configuración:', mqttConfig);
+        
+        const options = {
+            clean: true,
+            keepalive: 60,
+            clientId: 'web_dashboard_' + Math.random().toString(16).substr(2, 8),
+            reconnectPeriod: 5000,
+            connectTimeout: 30000,
+            username: mqttConfig.username,
+            password: mqttConfig.password,
+        };
+        
+        console.log('🔑 Opciones de conexión:', options);
+        
+        mqttClient = mqtt.connect(mqttConfig.broker, options);
+        
+        mqttClient.on('connect', () => {
+            console.log('✅ CONECTADO A MQTT EXITOSAMENTE');
+            const statusBadge = document.getElementById('mqttStatus');
+            statusBadge.className = 'status-badge status-online';
+            statusBadge.innerHTML = '<span class="status-dot"></span><span>Conectado</span>';
+            
+            document.getElementById('connectionDetails').textContent = 'Conectado correctamente';
+            
+            addHistory('🔗 Conectado al broker MQTT');
+            
+            // Suscribirse al tópico
+            mqttClient.subscribe(mqttConfig.topic, { qos: 1 }, (err) => {
+                if (!err) {
+                    console.log('✅ SUSCRITO AL TÓPICO:', mqttConfig.topic);
+                    addHistory('📡 Suscrito al tópico: ' + mqttConfig.topic);
+                    document.getElementById('connectionDetails').textContent = 'Esperando datos del ESP32...';
+                } else {
+                    console.error('❌ Error al suscribirse:', err);
+                    addHistory('❌ Error al suscribirse: ' + err.message);
+                    document.getElementById('connectionDetails').textContent = 'Error en suscripción';
+                }
+            });
+        });
+        
+        mqttClient.on('message', (topic, message) => {
+            try {
+                messageCount++;
+                const msgStr = message.toString();
+                console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+                console.log('📨 MENSAJE #' + messageCount + ' RECIBIDO');
+                console.log('📍 Tópico:', topic);
+                console.log('📦 Contenido RAW:', msgStr);
+                
+                const data = JSON.parse(msgStr);
+                console.log('✅ JSON Parseado:', data);
+                console.log('💡 light =', data.light);
+                console.log('🔴 led =', data.led);
+                console.log('🕐 timestamp =', data.timestamp);
+                
+                document.getElementById('connectionDetails').textContent = 
+                    `✅ ${messageCount} mensajes recibidos`;
+                
+                updateSensorData(data);
+            } catch (e) {
+                console.error('❌ ERROR PARSEANDO MENSAJE:', e);
+                console.error('Mensaje recibido:', message.toString());
+                addHistory('⚠️ Error en formato de datos');
+            }
+        });
+        
+        mqttClient.on('error', (err) => {
+            console.error('❌ ERROR MQTT:', err);
+            addHistory('❌ Error de conexión MQTT: ' + err.message);
+        });
+        
+        mqttClient.on('close', () => {
+            console.log('⚠️ Desconectado de MQTT');
+            const statusBadge = document.getElementById('mqttStatus');
+            statusBadge.className = 'status-badge status-offline';
+            statusBadge.innerHTML = '<span class="status-dot"></span><span>Desconectado</span>';
+            
+            document.getElementById('connectionDetails').textContent = 'Conexión perdida';
+            
+            addHistory('⚠️ Desconectado del broker MQTT');
+        });
+        
+        mqttClient.on('reconnect', () => {
+            console.log('🔄 Intentando reconectar...');
+            addHistory('🔄 Reconectando al broker MQTT...');
+        });
+        
+        mqttClient.on('offline', () => {
+            console.log('⚠️ Cliente MQTT offline');
+            addHistory('⚠️ Cliente MQTT offline');
+        });
+        
+    } catch (error) {
+        console.error('❌ ERROR CRÍTICO CONECTANDO MQTT:', error);
+        addHistory('❌ Error al conectar: ' + error.message);
+    }
+}
+
+function updateSensorData(data) {
+    console.log('🔄 ACTUALIZANDO UI CON DATOS:', data);
+    
+    try {
+        if (!data || typeof data !== 'object') {
+            console.error('❌ Datos inválidos recibidos');
+            return;
+        }
+        
+        const lightElement = document.getElementById('lightValue');
+        const ledElement = document.getElementById('ledValue');
+        const lastUpdateElement = document.getElementById('lastUpdate');
+        
+        if (!lightElement || !ledElement || !lastUpdateElement) {
+            console.error('❌ Elementos DOM no encontrados');
+            return;
+        }
+        
+        const currentLight = Number(data.light);
+        const currentLed = Number(data.led);
+        
+        console.log('💡 Sensor de Luz:', currentLight, '(1=Con Luz, 0=Sin Luz)');
+        console.log('🔴 Estado LED:', currentLed, '(1=ON, 0=OFF)');
+        
+        // Detectar cambios en luz
+        if (previousLightState !== null && previousLightState !== currentLight) {
+            if (currentLight === 1) {
+                addHistory('☀️ Luz detectada por el sensor');
+            } else {
+                addHistory('🌙 Oscuridad detectada');
+            }
+        }
+        previousLightState = currentLight;
+        
+        // Detectar cambios en LED
+        if (previousLedState !== null && previousLedState !== currentLed) {
+            if (currentLed === 1) {
+                addHistory('💡 LED encendido automáticamente');
+            } else {
+                addHistory('🔆 LED apagado automáticamente');
+            }
+        }
+        previousLedState = currentLed;
+        
+        // Actualizar NIVEL DE LUZ
+        if (currentLight === 1) {
+            lightElement.textContent = '☀️ Con Luz';
+            lightElement.style.color = 'var(--success)';
+            lightElement.style.fontWeight = '700';
+            console.log('✅ UI Luz: Con Luz (verde)');
+        } else if (currentLight === 0) {
+            lightElement.textContent = '🌙 Sin Luz';
+            lightElement.style.color = 'var(--text-secondary)';
+            lightElement.style.fontWeight = '700';
+            console.log('✅ UI Luz: Sin Luz (gris)');
+        } else {
+            lightElement.textContent = '⚠️ Error';
+            lightElement.style.color = 'var(--danger)';
+            console.warn('⚠️ Valor de luz inesperado:', currentLight);
+        }
+        
+        // Actualizar ESTADO LED
+        if (currentLed === 1) {
+            ledElement.textContent = '🔴 ENCENDIDO';
+            ledElement.style.color = 'var(--danger)';
+            ledElement.style.fontWeight = '900';
+            console.log('✅ UI LED: ENCENDIDO (rojo)');
+        } else if (currentLed === 0) {
+            ledElement.textContent = '⚪ APAGADO';
+            ledElement.style.color = 'var(--text-secondary)';
+            ledElement.style.fontWeight = '700';
+            console.log('✅ UI LED: APAGADO (gris)');
+        } else {
+            ledElement.textContent = '⚠️ Error';
+            ledElement.style.color = 'var(--danger)';
+            console.warn('⚠️ Valor de LED inesperado:', currentLed);
+        }
+        
+        // Actualizar TIMESTAMP
+        if (data.timestamp) {
+            try {
+                const date = new Date(data.timestamp);
+                if (!isNaN(date.getTime())) {
+                    const formattedDate = date.toLocaleString('es-ES', {
+                        year: 'numeric',
+                        month: '2-digit',
+                        day: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit',
+                        hour12: false
+                    });
+                    lastUpdateElement.textContent = formattedDate;
+                    console.log('🕐 Timestamp actualizado:', formattedDate);
+                } else {
+                    lastUpdateElement.textContent = data.timestamp;
+                }
+            } catch (e) {
+                console.error('❌ Error procesando timestamp:', e);
+                lastUpdateElement.textContent = 'Error de fecha';
+            }
+        } else {
+            const now = new Date();
+            lastUpdateElement.textContent = now.toLocaleString('es-ES', {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: false
+            });
+        }
+        
+        console.log('✅ UI ACTUALIZADA CORRECTAMENTE');
+        console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+        
+    } catch (error) {
+        console.error('❌ ERROR EN updateSensorData:', error);
+        addHistory('❌ Error actualizando datos: ' + error.message);
+    }
+}
+
+// ==================== TEMA ====================
+function toggleTheme() {
+    const current = document.body.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    document.body.setAttribute("data-theme", current);
+    document.getElementById('themeIcon').textContent = current === "dark" ? "☀️" : "🌙";
+    localStorage.setItem("theme", current);
+}
+
+// ==================== TAMAÑO DE FUENTE ====================
+function changeFontSize(multiplier, btn) {
+    document.documentElement.style.setProperty('--font-size-multiplier', multiplier);
+    localStorage.setItem('fontSize', multiplier);
+    document.querySelectorAll('.size-btn').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+}
+
+// ==================== HISTORIAL ====================
+function addHistory(msg) {
+    const list = document.getElementById("historyList");
+    const item = document.createElement("li");
+    item.className = "history-item";
+    
+    const now = new Date();
+    const dateStr = now.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' });
+    const timeStr = now.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+    
+    item.innerHTML = `
+        <div class="history-time">
+            <span class="history-date">📅 ${dateStr}</span>
+            <span>🕐 ${timeStr}</span>
+        </div>
+        <div class="history-message">${msg}</div>
+    `;
+    
+    list.insertBefore(item, list.firstChild);
+    if (list.children.length > 50) list.removeChild(list.lastChild);
+}
+
+// ==================== INICIALIZACIÓN ====================
+window.addEventListener('load', () => {
+    console.log('🚀 INICIANDO APLICACIÓN...');
+    console.log('📋 Configuración MQTT:', {
+        broker: mqttConfig.broker,
+        topic: mqttConfig.topic,
+        username: mqttConfig.username
+    });
+    
+    const savedSize = localStorage.getItem('fontSize') || 1;
+    document.documentElement.style.setProperty('--font-size-multiplier', savedSize);
+    
+    const savedTheme = localStorage.getItem("theme");
+    if (savedTheme) {
+        document.body.setAttribute("data-theme", savedTheme);
+        document.getElementById('themeIcon').textContent = savedTheme === "dark" ? "☀️" : "🌙";
+    }
+    
+    generateCaptcha();
+    console.log('✅ Aplicación lista');
+    console.log('💡 Abre la consola del navegador (F12) para ver los logs detallados');
+});
+</script>
+
+</body>
+</html>
